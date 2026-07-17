@@ -4,6 +4,7 @@ from llm import call_llm
 from wiki_env import WikiEnv
 import config
 from query_cache import QueryCache
+from metrics import exact_match, soft_contains
 import re
 
 def run_cot(question):
@@ -11,7 +12,6 @@ def run_cot(question):
        COT_PROMPT = f.read()
     prompt = COT_PROMPT + f"Question: {question}\nThought:"
     response = call_llm(prompt, stop=["\nQuestion:"])
-    parts = response.lower().split("so the answer is")
     parts = response.lower().split("so the answer is")
     if len(parts) > 1:
         prediction = parts[-1].strip().strip(".")
@@ -32,9 +32,9 @@ def run_act(question):
     env = WikiEnv()
     trajectory = ""
 
-    for i in range(1, 8):
+    for i in range(1, config.MAX_STEPS + 1):
         prompt = ACT_PROMPT + f"Question: {question}\n" + trajectory + f"Action {i}:"
-        response = call_llm(prompt, stop=["Observation"])
+        response = call_llm(prompt, stop=config.STOP_SEQUENCES)
 
         action = response.strip()
 
@@ -58,9 +58,9 @@ def run_react(question):
     env = WikiEnv()
     trajectory = ""
 
-    for i in range(1,8):
+    for i in range(1, config.MAX_STEPS + 1):
         prompt = REACT_PROMPT + f"Question: {question}\n" + trajectory + f"Thought {i}:"
-        response = call_llm(prompt, stop=["Observation"])
+        response = call_llm(prompt, stop=config.STOP_SEQUENCES)
 
         match = re.search(r"Action\s*\d*\s*:\s*(.*)", response, re.DOTALL)
         action = match.group(1).strip() if match else response.strip()
@@ -119,6 +119,8 @@ for q in questions:
         "method": args.method,
         "prediction": pred,
         "trajectory": traj,
+        "exact_match": exact_match(pred, q["answer"]),
+        "soft_contains": soft_contains(pred, q["answer"]),
     }
 
    with open(result_path, "a") as f:
