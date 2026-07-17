@@ -1,4 +1,3 @@
-
 """WikiEnv: the Wikipedia tool environment for the ReAct agent.
 
 Action space (from Yao et al., 2023):
@@ -10,9 +9,12 @@ Action space (from Yao et al., 2023):
 import re
 import wikipedia
 
+import config
+from query_cache import QueryCache
 
 class WikiEnv:
-    def __init__(self):
+    def __init__(self, cache_db_path: str = None):
+        self._cache = QueryCache(cache_db_path or config.CACHE_DB_PATH)
         self.reset()
 
     def reset(self):
@@ -29,25 +31,50 @@ class WikiEnv:
 
     def search(self, entity: str) -> str:
         """Load a Wikipedia page. On failure, return the paper's recovery
-        format: 'Could not find X. Similar: [...]'."""
+        format: 'Could not find X. Similar: [...]'.
+
+        Results (including failures) are cached by exact query string, so
+        repeated queries never hit the network twice."""
         entity = entity.strip()
+
+
+        cached = self._cache.get(entity)
+        if cached is not None:
+            if cached["status"] == "ok":
+                return self._load_page(cached["title"], cached["content"])
+            self.reset()
+            if cached["status"] == "pageerror" and not cached["options"]:
+                return f"Could not find {entity}."
+            return f"Could not find {entity}. Similar: {cached['options']}."
         try:
             page = wikipedia.page(entity, auto_suggest=False)
         except wikipedia.DisambiguationError as e:
             self.reset()
-            return f"Could not find {entity}. Similar: {e.options[:5]}."
+            options = e.options[:5]
+            self._cache.set(entity, "disambiguation", options=options)
+            return f"Could not find {entity}. Similar: {options}."
         except wikipedia.PageError:
             self.reset()
-            similar = wikipedia.search(entity)
+            similar = wikipedia.search(entity)[:5]
+            self._cache.set(entity, "pageerror", options=similar)
             if not similar:
                 return f"Could not find {entity}."
-            return f"Could not find {entity}. Similar: {similar[:5]}."
+            return f"Could not find {entity}. Similar: {similar}."
 
-        self.page_title = page.title
-        self.sentences = self._split_sentences(page.content)
+        self._cache.set(entity, "ok", title=page.title, content=page.content)
+        return self._load_page(page.title, page.content)
+
+    def _load_page(self, title: str, content: str) -> str:
+        """Populate page/lookup state from a title+content pair, whether it
+        came from a live fetch or a cache hit."""
+
+        self.page_title = title
+        self.sentences = self._split_sentences(content)
+
         self.lookup_keyword = None
         self.lookup_hits = []
         self.lookup_index = 0
+
         return " ".join(self.sentences[:5])
 
     def lookup(self, keyword: str) -> str:
@@ -85,14 +112,14 @@ class WikiEnv:
         observation instead of raising, so the agent can retry.
         """
         action = action.strip()
-        match = re.match(r"^(search|lookup|finish)\[(.*)\]$", action, re.DOTALL)
+        match = re.match(r"^(search|lookup|finish)\[(.*)\]$", action, re.DOTALL | re.IGNORECASE)
         if not match:
             return (
                 f"Invalid action: {action}. Valid actions are "
                 "search[entity], lookup[keyword], finish[answer].",
                 False,
             )
-        verb, arg = match.group(1), match.group(2)
+        verb, arg = match.group(1).lower(), match.group(2)
         if verb == "search":
             return self.search(arg), False
         if verb == "lookup":
