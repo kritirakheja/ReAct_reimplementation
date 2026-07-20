@@ -9,7 +9,7 @@ from metrics import exact_match, soft_contains
 import re
 
 def run_cot(question):
-    with open("../prompts/hotpotqa_cot.txt", "r") as f:
+    with (config.PROMPTS_DIR / "hotpotqa_cot.txt").open() as f:
        COT_PROMPT = f.read()
     prompt = COT_PROMPT + f"Question: {question}\nThought:"
     response = call_llm(prompt, stop=["\nQuestion:"])
@@ -27,7 +27,7 @@ def run_cot(question):
     return prediction, response
 
 def run_act(question):
-    with open("../prompts/hotpotqa_act.txt", "r") as f:
+    with (config.PROMPTS_DIR / "hotpotqa_act.txt").open() as f:
         ACT_PROMPT = f.read()
 
     env = WikiEnv()
@@ -53,7 +53,7 @@ def run_act(question):
     return "no answer", trajectory
 
 def run_react(question):
-    with open("../prompts/hotpotqa_react.txt", "r") as f:
+    with (config.PROMPTS_DIR / "hotpotqa_react.txt").open() as f:
        REACT_PROMPT = f.read()
 
     env = WikiEnv()
@@ -94,7 +94,7 @@ if __name__ == "__main__":
 
     # load the questions
 
-    with open("../data/hotpotqa.jsonl", "r") as file:
+    with (config.DATA_DIR / "hotpotqa.jsonl").open() as file:
         questions = [json.loads(line) for line in file]
 
     questions = questions[:args.n]
@@ -102,7 +102,7 @@ if __name__ == "__main__":
     # experiment loop and save results to a file
     method_fn = METHODS[args.method]
 
-    result_path = f"../results/{args.method}.jsonl"
+    result_path = config.RESULTS_DIR / f"{args.method}.jsonl"
 
     done_ids = set()
     if os.path.exists(result_path):

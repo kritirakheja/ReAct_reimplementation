@@ -6,7 +6,6 @@ Cost and step counts are reconstructed from the `trajectory` string, since
 individual records don't store call/token counts directly.
 """
 
-import glob
 import json
 import os
 import re
@@ -31,7 +30,7 @@ def estimate_tokens(text: str) -> int:
 
 
 def load_prompt(method: str) -> str:
-    with open(f"../prompts/hotpotqa_{method}.txt", "r") as f:
+    with (config.PROMPTS_DIR / f"hotpotqa_{method}.txt").open() as f:
         return f.read()
 
 
@@ -97,9 +96,9 @@ def summarize(path: str, fewshot: dict) -> dict:
 
 
 def main():
-    paths = sorted(glob.glob("../results/*.jsonl"))
+    paths = sorted(config.RESULTS_DIR.glob("*.jsonl"))
     if not paths:
-        print("No results found in ../results/*.jsonl")
+        print(f"No results found in {config.RESULTS_DIR}")
         return
 
     fewshot = {m: load_prompt(m) for m in ("cot", "act", "react")}
