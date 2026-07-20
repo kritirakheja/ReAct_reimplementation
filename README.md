@@ -1,6 +1,6 @@
 # ReAct Reimplementation: Tool-Using Question Answering on HotpotQA
 
-This project is a from-scratch Python reimplementation of the core ReAct
+This project is a Python reimplementation of the core ReAct
 (*Reason + Act*) evaluation loop from Yao et al. (2023). It compares three
 prompting strategies on a fixed HotpotQA sample while using Wikipedia as an
 external knowledge tool:
