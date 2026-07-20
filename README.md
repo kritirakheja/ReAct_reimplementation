@@ -107,66 +107,6 @@ Inspection of saved trajectories identified several practical bottlenecks:
 These results show that agent performance depends on the reliability of the
 model-to-tool interface as much as on the quality of the model's reasoning.
 
-## Reproducing the runs
-
-### 1. Install dependencies
-
-```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-```
-
-Create a `.env` file containing:
-
-```text
-OPENAI_API_KEY=your_api_key
-```
-
-### 2. Build the deterministic HotpotQA sample (optional)
-
-The sampled dataset is already included as `data/hotpotqa.jsonl`. To regenerate
-it using the seed and sample size in `src/config.py`:
-
-```bash
-python -m scripts.build_hotpotqa_sample
-```
-
-### 3. Run an evaluation
-
-Run commands from `src/`, since the current runner uses paths relative to that
-directory:
-
-```bash
-cd src
-python runner.py --method cot --n 150
-python runner.py --method act --n 150
-python runner.py --method react --n 150
-```
-
-Results are appended to `results/<method>.jsonl`. Existing question IDs are
-skipped, so interrupted runs can resume safely.
-
-### 4. Summarize results
-
-```bash
-cd src
-python summarize.py
-```
-
-## Limitations and next steps
-
-The most promising improvements are:
-
-1. Add a dedicated title-selection action or automatically follow a selected
-   search suggestion, reducing failures from natural-language search queries.
-2. Use structured tool/function calling to eliminate malformed action syntax.
-3. Separate reasoning and action generation more strictly in the ReAct prompt.
-4. Evaluate against a frozen Wikipedia snapshot or manually tag Wikipedia-drift
-   cases during error analysis.
-5. Store actual token usage and model metadata in each record so costs can be
-   calculated exactly for every run.
-
 ## Reference
 
 Yao, S. et al. (2023). *ReAct: Synergizing Reasoning and Acting in Language
