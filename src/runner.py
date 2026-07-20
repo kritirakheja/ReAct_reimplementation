@@ -1,5 +1,6 @@
 import argparse
 import json
+import os
 from llm import call_llm
 from wiki_env import WikiEnv
 import config
@@ -74,56 +75,55 @@ def run_react(question):
         print("Observation:", obs)
 
         if done:
-            return action, trajectory
+            return obs, trajectory
 
     return "no answer", trajectory
 
 METHODS = {"cot": run_cot, "act": run_act, "react": run_react}
 
 
-# get arguments from command line
+if __name__ == "__main__":
+    # get arguments from command line
 
-parser = argparse.ArgumentParser(description="Run the application with specified options.")
+    parser = argparse.ArgumentParser(description="Run the application with specified options.")
 
-parser.add_argument("--method", choices=["cot", "act", "react"])
-parser.add_argument("--n", type=int)
+    parser.add_argument("--method", choices=["cot", "act", "react"])
+    parser.add_argument("--n", type=int)
 
-args = parser.parse_args()
+    args = parser.parse_args()
 
-print(args.method, args.n)
+    # load the questions
 
-# load the questions
+    with open("../data/hotpotqa.jsonl", "r") as file:
+        questions = [json.loads(line) for line in file]
 
-with open("../data/hotpotqa.jsonl", "r") as file:
-  questions = [json.loads(line) for line in file]
+    questions = questions[:args.n]
 
-questions = questions[:args.n]
+    # experiment loop and save results to a file
+    method_fn = METHODS[args.method]
 
-print(len(questions))
-print(questions[0]["question"])
+    result_path = f"../results/{args.method}.jsonl"
 
+    done_ids = set()
+    if os.path.exists(result_path):
+        with open(result_path, "r") as f:
+            done_ids = {json.loads(line)["id"] for line in f}
 
-# experiment loop and save results to a file
-method_fn = METHODS[args.method]
+    questions = [q for q in questions if q["id"] not in done_ids]
+    print(f"resuming: {len(done_ids)} already done, {len(questions)} remaining")
 
-# TODO: resume-from-checkpoint (skip already-done ids) - add before Day 6 react runs
+    for q in questions:
+        pred, traj = method_fn(q["question"])
+        record = {
+            "id": q["id"],
+            "question": q["question"],
+            "gold": q["answer"],
+            "method": args.method,
+            "prediction": pred,
+            "trajectory": traj,
+            "exact_match": exact_match(pred, q["answer"]),
+            "soft_contains": soft_contains(pred, q["answer"]),
+        }
 
-result_path=f"../results/{args.method}.jsonl"
-
-for q in questions:
-   pred, traj = method_fn(q["question"])
-   record = {
-        "id": q["id"],
-        "question": q["question"],
-        "gold": q["answer"],
-        "method": args.method,
-        "prediction": pred,
-        "trajectory": traj,
-        "exact_match": exact_match(pred, q["answer"]),
-        "soft_contains": soft_contains(pred, q["answer"]),
-    }
-
-   with open(result_path, "a") as f:
-      f.write(json.dumps(record) + "\n")
-
-print(q["question"], "->", pred)
+        with open(result_path, "a") as f:
+            f.write(json.dumps(record) + "\n")

@@ -77,11 +77,16 @@ class WikiEnv:
             options = e.options[:5]
             self._cache.set(entity, "disambiguation", options=options)
             return f"Could not find {entity}. Similar: {options}."
-        except wikipedia.PageError:
+        except (wikipedia.PageError, KeyError):
+            # KeyError: the `wikipedia` package assumes every page response
+            # has a 'fullurl' field; some pages (e.g. certain redirects/stubs)
+            # omit it, and the package doesn't guard against that itself.
             self.reset()
             try:
                 similar = _call_with_retry(wikipedia.search, entity)[:5]
-            except requests.exceptions.RequestException:
+            except (requests.exceptions.RequestException, wikipedia.WikipediaException):
+                # e.g. the search API rejects overly long queries ("Search
+                # request is longer than the maximum allowed length").
                 similar = []
             self._cache.set(entity, "pageerror", options=similar)
             if not similar:
@@ -93,6 +98,15 @@ class WikiEnv:
                 f"Could not find {entity} due to a temporary Wikipedia "
                 f"connection error. Try search[{entity}] again."
             )
+        except wikipedia.WikipediaException:
+            # Catch-all for other MediaWiki API errors (e.g. rejected
+            # queries, timeouts) not covered by the specific exceptions
+            # above. Skip the similar-title fallback since whatever broke
+            # the page lookup (e.g. an overly long query) would likely
+            # break a search call on the same entity too.
+            self.reset()
+            self._cache.set(entity, "pageerror", options=[])
+            return f"Could not find {entity}."
 
         self._cache.set(entity, "ok", title=page.title, content=page.content)
         return self._load_page(page.title, page.content)
